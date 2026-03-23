@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Traffic Route Finder — A*</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #f0f4f8;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    color: #2d3748;
+    min-height: 100vh;
+  }
+
+  header {
+    background: #1a73e8;
+    color: white;
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  }
+  header h1 { font-size: 20px; font-weight: 600; }
+  header .tag {
+    background: rgba(255,255,255,0.2);
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: 20px;
+  }
+
+  .container {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 16px;
+    padding: 16px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+
+  .side { display: flex; flex-direction: column; gap: 14px; }
+
+  .card {
+    background: white;
+    border-radius: 10px;
+    padding: 16px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+  }
+  .card h3 {
+    font-size: 12px;
+    font-weight: 700;
+    color: #718096;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 12px;
+  }
+
+  select {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 7px;
+    font-size: 14px;
+    color: #2d3748;
+    background: white;
+    margin-bottom: 10px;
+    outline: none;
+    cursor: pointer;
+    transition: border-color .2s;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath fill='%231a73e8' d='M0 0l5 6 5-6z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+  }
+  select:focus { border-color: #1a73e8; }
+
+  .btn {
+    width: 100%;
+    padding: 11px;
+    border: none;
+    border-radius: 7px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .2s;
+    margin-bottom: 8px;
+  }
+  .btn-blue { background: #1a73e8; color: white; }
+  .btn-blue:hover { background: #1558b0; }
+  .btn-outline { background: white; color: #1a73e8; border: 1.5px solid #1a73e8; }
+  .btn-outline:hover { background: #e8f0fe; }
+  .btn-red { background: white; color: #e53e3e; border: 1.5px solid #e53e3e; }
+  .btn-red:hover { background: #fff5f5; }
+
+  /* Sliders */
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .slider-label {
+    font-size: 12px;
+    color: #4a5568;
+    width: 80px;
+    flex-shrink: 0;
+  }
+  input[type=range] {
+    flex: 1;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    border-radius: 2px;
+    background: #e2e8f0;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: #1a73e8;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  }
+  .slider-val {
+    font-size: 12px;
+    font-weight: 700;
+    width: 34px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  /* Route cards */
+  .route-box {
+    border: 2px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: all .2s;
+  }
+  .route-box:hover { border-color: #1a73e8; }
+  .route-box.selected { border-color: #1a73e8; background: #e8f0fe; }
+  .route-box.alt { border-style: dashed; }
+  .route-box.alt:hover { border-color: #f57c00; border-style: dashed; }
+  .route-box.alt.selected { border-color: #f57c00; background: #fff3e0; border-style: dashed; }
+
+  .route-tag {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 4px;
+    display: inline-block;
+    margin-bottom: 6px;
+  }
+  .tag-best { background: #e8f0fe; color: #1a73e8; }
+  .tag-alt  { background: #fff3e0; color: #f57c00; }
+
+  .route-time {
+    font-size: 28px;
+    font-weight: 700;
+    color: #2d3748;
+    line-height: 1.1;
+  }
+  .route-time span { font-size: 14px; font-weight: 400; color: #718096; }
+  .route-path { font-size: 12px; color: #4a5568; margin-top: 6px; line-height: 1.7; }
+  .route-detail { font-size: 11px; color: #a0aec0; margin-top: 4px; }
+
+  /* Canvas */
+  .canvas-wrap {
+    background: white;
+    border-radius: 10px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    position: relative;
+    overflow: hidden;
+    min-height: 520px;
+  }
+  #cityCanvas { width: 100%; height: 100%; display: block; }
+
+  .canvas-title {
+    position: absolute;
+    top: 12px; left: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #718096;
+    background: rgba(255,255,255,0.92);
+    padding: 4px 10px;
+    border-radius: 6px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+
+  .canvas-legend {
+    position: absolute;
+    bottom: 12px; left: 12px;
+    display: flex;
+    gap: 12px;
+    background: rgba(255,255,255,0.95);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 11px;
+    color: #4a5568;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+    flex-wrap: wrap;
+  }
+  .leg-item { display: flex; align-items: center; gap: 5px; }
+  .leg-line { width: 18px; height: 4px; border-radius: 2px; }
+
+  /* Info */
+  .info-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    padding: 5px 0;
+    border-bottom: 1px solid #f7fafc;
+  }
+  .info-row:last-child { border: none; }
+  .info-key { color: #718096; }
+  .info-val { font-weight: 600; color: #2d3748; }
+
+  .pill {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .pill-low  { background: #c6f6d5; color: #276749; }
+  .pill-mid  { background: #fefcbf; color: #744210; }
+  .pill-high { background: #fed7d7; color: #9b2c2c; }
+</style>
+</head>
+<body>
+
+<header>
+  <svg width="22" height="22" fill="none" stroke="white" stroke-width="2.2" viewBox="0 0 24 24">
+    <path d="M3 12h18M3 6h18M3 18h18"/>
+  </svg>
+  <h1>Traffic Route Finder</h1>
+  <span class="tag">A* Algorithm</span>
+</header>
+
+<div class="container">
+
+  <!-- LEFT SIDE -->
+  <div class="side">
+
+    <div class="card">
+      <h3>Find Route</h3>
+      <select id="startNode"><option value="">📍 Select Start Point</option></select>
+      <select id="endNode"><option value="">🏁 Select Destination</option></select>
+      <button class="btn btn-blue" onclick="findRoutes()">🔍 Find Best Route</button>
+      <button class="btn btn-outline" onclick="randomRoute()">🎲 Random Route</button>
+    </div>
+
+    <div class="card">
+      <h3>Traffic Conditions</h3>
+      <div id="trafficSliders"></div>
+      <button class="btn btn-red" onclick="simulateIncident()">⚠️ Simulate Traffic Jam</button>
+    </div>
+
+    <div class="card" id="resultsCard" style="display:none">
+      <h3>Routes Found</h3>
+      <div id="routeResults"></div>
+    </div>
+
+    <div class="card" id="statsCard" style="display:none">
+      <h3>Algorithm Details</h3>
+      <div id="algoInfo"></div>
+    </div>
+
+  </div>
+
+  <!-- MAP -->
+  <div class="canvas-wrap">
+    <div class="canvas-title">City Road Network — 14 Nodes</div>
+    <canvas id="cityCanvas"></canvas>
+    <div class="canvas-legend">
+      <div class="leg-item"><div class="leg-line" style="background:#48bb78"></div>Low Traffic</div>
+      <div class="leg-item"><div class="leg-line" style="background:#ecc94b"></div>Moderate</div>
+      <div class="leg-item"><div class="leg-line" style="background:#e53e3e"></div>Heavy</div>
+      <div class="leg-item"><div class="leg-line" style="background:#1a73e8;height:5px"></div>Best Route</div>
+      <div class="leg-item"><div class="leg-line" style="background:#f57c00;height:3px"></div>Alt Route</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const NODES = {
+  A: { label: 'City Center',   x: 0.50, y: 0.50, zone: 'downtown' },
+  B: { label: 'North Station', x: 0.50, y: 0.15, zone: 'north' },
+  C: { label: 'East Market',   x: 0.82, y: 0.35, zone: 'east' },
+  D: { label: 'South Port',    x: 0.50, y: 0.85, zone: 'south' },
+  E: { label: 'West End',      x: 0.18, y: 0.35, zone: 'west' },
+  F: { label: 'Tech Park',     x: 0.72, y: 0.18, zone: 'north' },
+  G: { label: 'Industrial',    x: 0.80, y: 0.68, zone: 'east' },
+  H: { label: 'Residential',   x: 0.20, y: 0.70, zone: 'west' },
+  I: { label: 'University',    x: 0.26, y: 0.20, zone: 'north' },
+  J: { label: 'Airport',       x: 0.92, y: 0.52, zone: 'east' },
+  K: { label: 'Mall',          x: 0.36, y: 0.38, zone: 'downtown' },
+  L: { label: 'Stadium',       x: 0.64, y: 0.38, zone: 'downtown' },
+  M: { label: 'Riverside',     x: 0.36, y: 0.65, zone: 'south' },
+  N: { label: 'Old Town',      x: 0.64, y: 0.65, zone: 'south' },
+};
+
+const EDGES = [
+  ['A','K',4],['A','L',4],['A','M',5],['A','N',5],
+  ['B','I',5],['B','F',5],['B','K',7],['B','L',7],
+  ['C','F',6],['C','L',5],['C','J',4],['C','G',6],
+  ['D','M',5],['D','N',5],['D','H',7],['D','G',7],
+  ['E','I',5],['E','K',6],['E','H',6],
+  ['F','L',5],['G','J',5],['G','N',4],
+  ['H','M',5],['I','K',5],
+  ['K','L',3],['K','M',4],['L','N',4],['M','N',3],
+];
+
+let zoneCongestion = { downtown:1.8, north:1.2, east:1.5, west:1.1, south:1.3 };
+let activeRoute = null, altRoute = null, animFrame = 0;
+
+function edgeWeight(u, v, base) {
+  return base * (zoneCongestion[NODES[u].zone] + zoneCongestion[NODES[v].zone]) / 2;
+}
+
+function buildAdj() {
+  const adj = {};
+  for (const id in NODES) adj[id] = [];
+  for (const [u, v, w] of EDGES) {
+    adj[u].push({ to: v, base: w });
+    adj[v].push({ to: u, base: w });
+  }
+  return adj;
+}
+
+function heuristic(a, b) {
+  const na = NODES[a], nb = NODES[b];
+  return Math.hypot(na.x - nb.x, na.y - nb.y) * 25;
+}
+
+function aStar(start, goal, extraCost = {}) {
+  const adj = buildAdj();
+  const g = {}, f = {}, from = {};
+  const visited = new Set();
+  for (const id in NODES) { g[id] = Infinity; f[id] = Infinity; }
+  g[start] = 0;
+  f[start] = heuristic(start, goal);
+  let open = [start], expanded = 0;
+
+  while (open.length) {
+    open.sort((a, b) => f[a] - f[b]);
+    const cur = open.shift();
+    if (cur === goal) {
+      const path = [];
+      let c = cur;
+      while (c) { path.unshift(c); c = from[c]; }
+      return { path, cost: g[goal], expanded };
+    }
+    if (visited.has(cur)) continue;
+    visited.add(cur); expanded++;
+    for (const edge of adj[cur]) {
+      if (visited.has(edge.to)) continue;
+      const pen = extraCost[cur+'-'+edge.to] || extraCost[edge.to+'-'+cur] || 1;
+      const ng = g[cur] + edgeWeight(cur, edge.to, edge.base) * pen;
+      if (ng < g[edge.to]) {
+        from[edge.to] = cur;
+        g[edge.to] = ng;
+        f[edge.to] = ng + heuristic(edge.to, goal);
+        if (!open.includes(edge.to)) open.push(edge.to);
+      }
+    }
+  }
+  return null;
+}
+
+function findRoutes() {
+  const start = document.getElementById('startNode').value;
+  const end   = document.getElementById('endNode').value;
+  if (!start || !end) { alert('Please select both start and destination.'); return; }
+  if (start === end)  { alert('Start and destination must be different.'); return; }
+
+  const primary = aStar(start, end);
+  if (!primary) { alert('No route found!'); return; }
+
+  let alt = null;
+  if (primary.path.length >= 3) {
+    const mid = Math.floor(primary.path.length / 2);
+    const u = primary.path[mid-1], v = primary.path[mid];
+    const r = aStar(start, end, { [u+'-'+v]: 6 });
+    if (r && r.path.join() !== primary.path.join()) alt = r;
+  }
+
+  activeRoute = primary.path;
+  altRoute = alt ? alt.path : null;
+  renderResults(primary, alt, start, end);
+  draw();
+}
+
+function renderResults(primary, alt, start, end) {
+  document.getElementById('resultsCard').style.display = 'block';
+  document.getElementById('statsCard').style.display = 'block';
+
+  const res = document.getElementById('routeResults');
+  res.innerHTML = `
+    <div class="route-box selected" id="box-primary" onclick="pickRoute('primary')">
+      <span class="route-tag tag-best">✓ Best Route</span>
+      <div class="route-time">${primary.cost.toFixed(1)} <span>min</span></div>
+      <div class="route-path">${primary.path.join(' → ')}</div>
+      <div class="route-detail">${primary.path.length} stops · ${primary.expanded} nodes checked by A*</div>
+    </div>
+  `;
+  if (alt) {
+    res.innerHTML += `
+      <div class="route-box alt" id="box-alt" onclick="pickRoute('alt')">
+        <span class="route-tag tag-alt">↩ Alternative Route</span>
+        <div class="route-time">${alt.cost.toFixed(1)} <span>min</span></div>
+        <div class="route-path">${alt.path.join(' → ')}</div>
+        <div class="route-detail">${alt.path.length} stops · avoids heavy zone</div>
+      </div>
+    `;
+  }
+
+  const cong = zoneCongestion[NODES[start].zone];
+  const level = cong < 1.4 ? 'Low' : cong < 2.2 ? 'Moderate' : 'Heavy';
+  const pillCls = cong < 1.4 ? 'pill-low' : cong < 2.2 ? 'pill-mid' : 'pill-high';
+
+  document.getElementById('algoInfo').innerHTML = `
+    <div class="info-row"><span class="info-key">Algorithm</span><span class="info-val">A* Search</span></div>
+    <div class="info-row"><span class="info-key">Heuristic</span><span class="info-val">Euclidean distance</span></div>
+    <div class="info-row"><span class="info-key">From</span><span class="info-val">${NODES[start].label}</span></div>
+    <div class="info-row"><span class="info-key">To</span><span class="info-val">${NODES[end].label}</span></div>
+    <div class="info-row"><span class="info-key">Nodes expanded</span><span class="info-val">${primary.expanded}</span></div>
+    <div class="info-row"><span class="info-key">Route cost</span><span class="info-val">${primary.cost.toFixed(1)} min</span></div>
+    <div class="info-row"><span class="info-key">Start zone</span><span class="info-val"><span class="pill ${pillCls}">${level}</span></span></div>
+  `;
+}
+
+function pickRoute(type) {
+  const pb = document.getElementById('box-primary');
+  const ab = document.getElementById('box-alt');
+  if (type === 'primary') {
+    pb && pb.classList.add('selected');
+    ab && ab.classList.remove('selected');
+  } else {
+    ab && ab.classList.add('selected');
+    pb && pb.classList.remove('selected');
+    if (altRoute) { [activeRoute, altRoute] = [altRoute, activeRoute]; draw(); }
+  }
+}
+
+function randomRoute() {
+  const ids = Object.keys(NODES);
+  let a = ids[Math.floor(Math.random() * ids.length)], b;
+  do { b = ids[Math.floor(Math.random() * ids.length)]; } while (b === a);
+  document.getElementById('startNode').value = a;
+  document.getElementById('endNode').value = b;
+  findRoutes();
+}
+
+function simulateIncident() {
+  const zones = Object.keys(zoneCongestion);
+  const z = zones[Math.floor(Math.random() * zones.length)];
+  zoneCongestion[z] = Math.min(4.0, zoneCongestion[z] + 1.5);
+  const sl = document.getElementById('sl-' + z);
+  if (sl) sl.value = zoneCongestion[z];
+  updateSliderVal(z);
+  draw();
+  alert(`⚠️ Traffic jam simulated in ${z.charAt(0).toUpperCase()+z.slice(1)} zone!\nCongestion: ${zoneCongestion[z].toFixed(1)}x`);
+}
+
+// Canvas
+const canvas = document.getElementById('cityCanvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+  const p = canvas.parentElement;
+  canvas.width = p.clientWidth;
+  canvas.height = p.clientHeight;
+  draw();
+}
+
+function npos(id) {
+  return { x: NODES[id].x * canvas.width, y: NODES[id].y * canvas.height };
+}
+
+function tColor(mult) {
+  if (mult < 1.4) return '#48bb78';
+  if (mult < 2.2) return '#ecc94b';
+  return '#e53e3e';
+}
+
+function onPath(u, v, path) {
+  if (!path) return false;
+  for (let i = 0; i < path.length - 1; i++) {
+    if ((path[i]===u && path[i+1]===v) || (path[i]===v && path[i+1]===u)) return true;
+  }
+  return false;
+}
+
+function draw() {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, W, H);
+
+  for (const [u, v, w] of EDGES) {
+    const pu = npos(u), pv = npos(v);
+    const mult = (zoneCongestion[NODES[u].zone] + zoneCongestion[NODES[v].zone]) / 2;
+    const isPrimary = onPath(u, v, activeRoute);
+    const isAlt = onPath(u, v, altRoute);
+
+    ctx.setLineDash([]);
+    ctx.shadowBlur = 0;
+
+    if (isPrimary) {
+      ctx.save();
+      ctx.strokeStyle = '#1a73e8';
+      ctx.lineWidth = 5;
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = 'rgba(26,115,232,0.4)';
+      ctx.beginPath(); ctx.moveTo(pu.x, pu.y); ctx.lineTo(pv.x, pv.y); ctx.stroke();
+      ctx.restore();
+    } else if (isAlt) {
+      ctx.save();
+      ctx.strokeStyle = '#f57c00';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 5]);
+      ctx.lineDashOffset = -(animFrame * 0.4);
+      ctx.beginPath(); ctx.moveTo(pu.x, pu.y); ctx.lineTo(pv.x, pv.y); ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.strokeStyle = tColor(mult);
+      ctx.lineWidth = 2.5;
+      ctx.globalAlpha = 0.45;
+      ctx.beginPath(); ctx.moveTo(pu.x, pu.y); ctx.lineTo(pv.x, pv.y); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Cost labels on active route
+  if (activeRoute) {
+    for (let i = 0; i < activeRoute.length - 1; i++) {
+      const u = activeRoute[i], v = activeRoute[i+1];
+      const edge = EDGES.find(([a,b]) => (a===u&&b===v)||(a===v&&b===u));
+      if (edge) {
+        const pu = npos(u), pv = npos(v);
+        const cost = edgeWeight(u, v, edge[2]).toFixed(1);
+        const mx = (pu.x+pv.x)/2, my = (pu.y+pv.y)/2;
+        ctx.font = 'bold 11px Segoe UI';
+        ctx.fillStyle = '#1a73e8';
+        ctx.textAlign = 'center';
+        ctx.fillText(cost + 'm', mx, my - 6);
+      }
+    }
+  }
+
+  ctx.textAlign = 'left';
+
+  for (const [id, node] of Object.entries(NODES)) {
+    const p = npos(id);
+    const isStart = activeRoute && activeRoute[0] === id;
+    const isEnd   = activeRoute && activeRoute[activeRoute.length-1] === id;
+    const onActive = activeRoute && activeRoute.includes(id);
+
+    ctx.shadowBlur = 0;
+    ctx.setLineDash([]);
+
+    if (isStart) {
+      ctx.fillStyle = '#1a73e8';
+      ctx.shadowBlur = 14; ctx.shadowColor = 'rgba(26,115,232,0.5)';
+      ctx.beginPath(); ctx.arc(p.x, p.y, 12, 0, Math.PI*2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'white'; ctx.font = 'bold 11px Segoe UI';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('S', p.x, p.y);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    } else if (isEnd) {
+      ctx.fillStyle = '#e53e3e';
+      ctx.shadowBlur = 14; ctx.shadowColor = 'rgba(229,62,62,0.5)';
+      ctx.beginPath(); ctx.arc(p.x, p.y, 12, 0, Math.PI*2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'white'; ctx.font = 'bold 11px Segoe UI';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('E', p.x, p.y);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    } else if (onActive) {
+      ctx.fillStyle = 'white'; ctx.strokeStyle = '#1a73e8'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 8, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.fillStyle = 'white'; ctx.strokeStyle = '#cbd5e0'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    }
+
+    ctx.font = `${(isStart||isEnd||onActive) ? 'bold ' : ''}12px Segoe UI`;
+    ctx.fillStyle = (isStart||isEnd||onActive) ? '#2d3748' : '#a0aec0';
+    ctx.fillText(node.label, p.x + 14, p.y + 4);
+  }
+}
+
+function animate() {
+  animFrame++;
+  if (animFrame % 2 === 0) draw();
+  requestAnimationFrame(animate);
+}
+
+// Sliders
+function buildSliders() {
+  const icons = { downtown:'🏙', north:'⬆', east:'➡', west:'⬅', south:'⬇' };
+  const c = document.getElementById('trafficSliders');
+  for (const [zone, val] of Object.entries(zoneCongestion)) {
+    c.innerHTML += `
+      <div class="slider-row">
+        <span class="slider-label">${icons[zone]} ${zone.charAt(0).toUpperCase()+zone.slice(1)}</span>
+        <input type="range" id="sl-${zone}" min="1" max="4" step="0.1" value="${val}"
+          oninput="zoneCongestion['${zone}']=parseFloat(this.value);updateSliderVal('${zone}');draw()">
+        <span class="slider-val" id="sv-${zone}" style="color:${tColor(val)}">${val.toFixed(1)}x</span>
+      </div>
+    `;
+  }
+}
+
+function updateSliderVal(zone) {
+  const v = zoneCongestion[zone];
+  const el = document.getElementById('sv-'+zone);
+  if (el) { el.textContent = v.toFixed(1)+'x'; el.style.color = tColor(v); }
+}
+
+function populateSelects() {
+  for (const [id, node] of Object.entries(NODES)) {
+    const opt = `<option value="${id}">${node.label} (${id})</option>`;
+    document.getElementById('startNode').innerHTML += opt;
+    document.getElementById('endNode').innerHTML += opt;
+  }
+}
+
+window.addEventListener('resize', resize);
+populateSelects();
+buildSliders();
+resize();
+animate();
+setTimeout(() => {
+  document.getElementById('startNode').value = 'I';
+  document.getElementById('endNode').value = 'J';
+  findRoutes();
+}, 300);
+</script>
+</body>
+</html>
